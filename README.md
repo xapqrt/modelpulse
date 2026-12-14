@@ -76,36 +76,16 @@ groups rows by (model, battery_version, battery_hash) and ISO week.
 
 ## Probes
 
-`modelpulse/probes.py` (PROBE_VERSION 1) answers one operational question per
-model per day: is it serving, and does it survive a small burst? The probe
-budget is 2 chat calls per cohort model, plus one `GET /models` census per day.
+modelpulse/probes.py measures gateway-side model health; the daily driver (modelpulse/daily.py) runs it under its hard 60-call counter. Three probe kinds plus the driver:
 
-**Availability probe.** One tiny identity call ("Reply with exactly OK.",
-`max_tokens: 10`). On success it records status 200, the latency in seconds,
-the first 60 characters of the reply, and the cost fields (`cost`,
-`billing_source`) copied from the response. An HTTP error records the status
-code and the first 200 characters of the error body; anything else records the
-exception. A model that fails here is probed no further that day.
+- census(base_url, api_key): one GET /models call. Returns {"ok": True, "models": [sorted ids]} or {"ok": False, "error": ...} - the day census.
+- availability_probe(base_url, api_key, model): one tiny chat call per model (max_tokens 10, shared availability prompt). The result carries ok, status, latency_s, and the usage fields cost and billing_source: the $0-provenance pair every recorded call keeps.
+- survival_probe(base_url, api_key, model): rate-limit survival as a burst of SURVIVAL_BURST tiny back-to-back calls. The FIRST 429 ends the burst, that IS the measurement. Returns burst size, per-call rows (i, ok, status, latency_s), finished count, http_429 count, and survived_all = finished == burst.
+- run_probe_set(base_url, api_key, models): census + availability + survival for every model in the cohort, appending one census row and one probe row per model to results/probes/YYYY-MM-DD.jsonl (UTC day). Returns {"day", "path", "summary": {"census_models", "probed", "up", "survived_all"}}.
 
-**Rate-limit survival probe.** A burst of 3 (`SURVIVAL_BURST`) back-to-back
-tiny calls with no gap between them. The first 429 ends the burst - that is
-the measurement, not a failure to complete: the row records how many of the 3
-calls finished before the limit hit. Fields: `burst`, `calls` (one entry per
-call with `i`, `ok`, `status`, `latency_s`), `finished`, `http_429`,
-`survived_all` (true only when every call in the burst finished).
+Budget: 2 chat calls per cohort model per day (probe version PROBE_VERSION 1); run_probe_set(base_url, api_key, models, session_label="modelpulse-probe", out_dir="results/probes") sets the x-opencode-session header and the output dir.
 
-**run_probe_set(base_url, api_key, models, session_label="modelpulse-probe",
-out_dir="results/probes")** runs the census once, then availability + survival
-for each model, and appends the day file `results/probes/YYYY-MM-DD.jsonl`:
-one `kind: census` row (the sorted list of chat model ids the gateway serves
-today) followed by one `kind: probe` row per model with its `availability` and
-`survival` results. The returned summary carries `census_models`, `probed`,
-`up`, `survived_all`.
-
-The daily loop reads these rows and folds their availability and survival
-fields into the snapshot row for each model (see Results format), so the
-scoreboard shows whether a score came from a model that was actually serving
-that day.
+Rows carry {"survival": {"skipped": True}} when the availability call failed, so the burst never ran; the daily snapshot consumes the same rows. Offline tests cover headers, 429 early-stop, and the all-survive logic; tests make zero API calls.
 
 ## Weekly scoreboard
 
@@ -114,17 +94,6 @@ that day.
     results/scoreboard_weekly.md
 
 
-
-## Probes
-
-modelpulse/probes.py measures gateway-side model health; the daily driver (modelpulse/daily.py) runs it under its hard 60-call counter. Three probe kinds plus the driver:
-
-- census(base_url, api_key): one GET /models call. Returns {"ok": True, "models": [sorted ids]} or {"ok": False, "error": ...} - the day census.
-- availability_probe(base_url, api_key, model): one tiny chat call per model (max_tokens 10, shared availability prompt). The result carries ok, status, latency_s, and the usage fields cost and billing_source: the $0-provenance pair every recorded call keeps.
-- survival_probe(base_url, api_key, model): rate-limit survival as a burst of SURVIVAL_BURST tiny back-to-back calls. The FIRST 429 ends the burst, that IS the measurement. Returns burst size, per-call rows (i, ok, status, latency_s), finished count, http_429 count, and survived_all = finished == burst.
-- run_probe_set(base_url, api_key, models): census + availability + survival for every model in the cohort, appending one census row and one probe row per model to results/probes/YYYY-MM-DD.jsonl (UTC day). Returns {"day", "path", "summary": {"census_models", "probed", "up", "survived_all"}}.
-
-Rows carry {"survival": {"skipped": True}} when the availability call failed, so the burst never ran; the daily snapshot consumes the same rows. Offline tests cover headers, 429 early-stop, and the all-survive logic; tests make zero API calls.
 
 ## Status
 - battery v1 (6 deterministic tasks: exact-match + unit-test graders, no LLM judge), runner, daily cohort loop, scorer, offline tests.
