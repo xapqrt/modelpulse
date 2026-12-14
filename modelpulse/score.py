@@ -4,6 +4,7 @@ history of scores for drift over time."""
 import datetime
 import json
 import os
+import sys
 
 
 def load_rows(results_dir: str = "results") -> dict:
@@ -37,8 +38,6 @@ def build(results_dir: str = "results") -> str:
     return "\n".join(out) + "\n"
 
 
-if __name__ == "__main__":
-    print(build())
 
 
 def _week(ts: str) -> str:
@@ -83,4 +82,5 @@ def write_weekly(results_dir: str = "results", path: str | None = None) -> str:
 
 
 if __name__ == "__main__":
-    print(build_weekly())
+    mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
+    print(build_weekly() if mode == "weekly" else build())
