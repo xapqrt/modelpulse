@@ -34,6 +34,40 @@ Offline tests (zero API calls):
 
     python -m unittest discover tests
 
+## Results format
+
+Two record types, both JSONL (one JSON object per line), both recording the cost
+field copied from the response so a run can never hide a non-zero spend.
+
+`results/<model>.jsonl` (runner, one line per battery run):
+
+| field | meaning |
+| --- | --- |
+| ts | UTC timestamp of the run |
+| model | model id sent to the gateway |
+| endpoint_host | host of MP_BASE_URL |
+| results | per-task list: `{id, ok, expected, got}` |
+| n / passed / score | tasks run, tasks passed, passed/n |
+| cost | copied from the response; a non-zero value is recorded, never hidden |
+| battery_version, battery_hash | battery identity; rows from before versioning lack them |
+
+Daily snapshot (`snapshots/<day>.jsonl`, mirrored to `snapshots/latest.jsonl`,
+one line per cohort model, `schema_version: 1`):
+
+| field | meaning |
+| --- | --- |
+| snapshot_date, model_id, cohort | day, model, always true in the cohort loop |
+| availability | probed: ok, http_status, latency_ms, checked_at |
+| survival | burst probe: burst_n, ok, rate_limited (http 429), checked_at |
+| battery | run, task_set (v1), tasks_total, tasks_passed, score, started/finished_at |
+| cost_usd | enforced 0.0; validate_smoke refuses anything else |
+| billing_source | openrouter_free or unprobed |
+| drift | prev_date, prev_score, delta vs the prior scored day, regression flag |
+| errors, written_at | per-model errors from the loop, write timestamp |
+
+The scorer (`modelpulse/score.py`) reads `results/*.jsonl`; `build_weekly()`
+groups rows by (model, battery_version, battery_hash) and ISO week.
+
 ## Weekly scoreboard
 
  groups every scored run by (model, battery version, battery hash) and ISO week, then reports the mean and the week-over-week delta. The scoreboard example in this repo is generated from real runs, not hand-written:
