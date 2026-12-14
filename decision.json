@@ -1,0 +1,78 @@
+{
+  "project": "modelpulse",
+  "date": "2026-12-14",
+  "question": "Does the free-model pool on an LLM gateway measurably drift in availability and quality over days, and can a bash daily observatory catch it and publish it?",
+  "candidates": [
+    {
+      "idea": "Availability + rate-limit observatory: daily probes of each free-tier chat model (1 identity probe + 1 survival probe), publishing uptime/429-survival curves per model",
+      "scores": {
+        "reach": 3,
+        "novelty": 5,
+        "hook": 3,
+        "verifiability": 5,
+        "history_fit": 4
+      }
+    },
+    {
+      "idea": "Quality-drift battery: a fixed 8-task deterministic-graded prompt set run daily per cohort model, tracking exact-match score drift vs day-1 baseline",
+      "scores": {
+        "reach": 4,
+        "novelty": 4,
+        "hook": 4,
+        "verifiability": 5,
+        "history_fit": 5
+      }
+    },
+    {
+      "idea": "Cross-gateway free-model census: daily snapshot of which models each gateway serves, detecting silent model swaps and removals",
+      "scores": {
+        "reach": 2,
+        "novelty": 4,
+        "hook": 2,
+        "verifiability": 4,
+        "history_fit": 3
+      }
+    },
+    {
+      "idea": "Combined open scoreboard: availability probes + drift battery + census in one daily JSON snapshot, rendered as a public static scoreboard site",
+      "scores": {
+        "reach": 4,
+        "novelty": 5,
+        "hook": 4,
+        "verifiability": 5,
+        "history_fit": 5
+      }
+    },
+    {
+      "idea": "Self-noise fingerprint watch: repeat fixed neutral prompt 5x per model daily, track response-length variance and format instability over time (modelwatch follow-on)",
+      "scores": {
+        "reach": 3,
+        "novelty": 4,
+        "hook": 3,
+        "verifiability": 4,
+        "history_fit": 4
+      }
+    },
+    {
+      "idea": "Free-tier latency/token-speed tracker: daily tokens-per-second and p50/p95 latency per model",
+      "scores": {
+        "reach": 3,
+        "novelty": 3,
+        "hook": 3,
+        "verifiability": 5,
+        "history_fit": 3
+      }
+    }
+  ],
+  "winner": "Combined open scoreboard (availability probes + drift battery + census, one daily snapshot)",
+  "winner_rationale": "The three sub-measurements share one run script and one schema; availability is the cheapest novel signal (2 calls/model/day), the battery gives the quality axis, and the census costs one models-list call. Publishes one artifact instead of three half-projects.",
+  "battery_budget": {
+    "probes": "2 calls per cohort model",
+    "battery": "8 tasks x ~9 models = 72 -> capped by skipping battery for models whose probe failed today",
+    "daily_total": "<=60 chat calls + 1 models-list call"
+  },
+  "changed_variable": "topic_type",
+  "changed_why": "Channel rule only; research project kickoff, no Short in this build",
+  "premortem": "Why it could be wrong or get 0 views: (1) the drift thesis may simply be false for a 14-day window (models get updated rarely, availability may be stable) - the prediction is falsified and the project pivots to census-only; (2) graders too brittle make honest models score 0, making the scoreboard look broken - mitigated by exact-match only on canonical-answer tasks plus unit-test graders with tolerance; (3) quota exhaustion kills daily runs - battery capped at <=60 calls/day, probes run first; (4) nobody looks at the scoreboard - mitigated by publishing daily JSON snapshots in-repo plus a README chart, the data is the product.",
+  "prediction": "Within 14 days: at least one cohort model drops >=15% on the fixed battery vs its own day-1 baseline, OR the availability probe catches a free tier removed/renamed on the gateway. Neither happening falsifies the drift thesis."
+}
