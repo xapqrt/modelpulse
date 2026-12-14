@@ -3,6 +3,8 @@ import unittest
 import hashlib
 import json
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from modelpulse.battery import BATTERY_VERSION, battery_hash, check, TASKS, BY_ID
 
 
