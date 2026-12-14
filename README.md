@@ -65,6 +65,12 @@ one line per cohort model, `schema_version: 1`):
 | drift | prev_date, prev_score, delta vs the prior scored day, regression flag |
 | errors, written_at | per-model errors from the loop, write timestamp |
 
+An example runner row (real, deepseek-v4.1-flash, Dec 12):
+
+    {"ts": "2026-12-12T15:17:50+00:00", "model": "deepseek-v4.1-flash",
+     "endpoint_host": "opencode.ai", "results": [{"id": "arith-17x23", "ok": true,
+     "expected": "391", "got": "391"}, ...], "n": 6, "passed": 6, "score": 1.0, "cost": 0.0}
+
 The scorer (`modelpulse/score.py`) reads `results/*.jsonl`; `build_weekly()`
 groups rows by (model, battery_version, battery_hash) and ISO week.
 
@@ -107,22 +113,6 @@ that day.
 
     results/scoreboard_weekly.md
 
-
-## Results data dictionary
-
-One JSON row per run, appended to results/<model>.jsonl. Fields, as written by modelpulse/runner.py and read by score.load_rows:
-
-- ts: UTC timestamp of the run.
-- model: the gateway model id probed.
-- endpoint_host: which gateway served it (provenance for the $0 claim).
-- results: per-task list; each item has id (battery task id), ok (bool), expected, got.
-- n: number of tasks run; passed: how many graded ok; score: passed / n.
-- cost: recorded cost of the run (0.0 on every row; every recorded run proves it was $0).
-- battery_version / battery_hash: battery pinning. Rows written before battery pinning carry neither field and are keyed as version "unversioned" by the loaders; a silent battery edit can never be read as drift because the hash changes the grouping key.
-
-Example row (real, deepseek-v4.1-flash, Dec 12):
-
-    {"ts": "2026-12-12T15:17:50+00:00", "model": "deepseek-v4.1-flash", "endpoint_host": "opencode.ai", "results": [{"id": "arith-17x23", "ok": true, "expected": "391", "got": "391"}, ...], "n": 6, "passed": 6, "score": 1.0, "cost": 0.0}
 
 ## Status
 - battery v1 (6 deterministic tasks: exact-match + unit-test graders, no LLM judge), runner, daily cohort loop, scorer, offline tests.
