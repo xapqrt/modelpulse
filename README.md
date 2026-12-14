@@ -51,7 +51,7 @@ field copied from the response so a run can never hide a non-zero spend.
 | cost | copied from the response; a non-zero value is recorded, never hidden |
 | battery_version, battery_hash | battery identity; rows from before versioning lack them |
 
-Daily snapshot (`snapshots/<day>.jsonl`, mirrored to `snapshots/latest.jsonl`,
+Daily snapshot (`results/snapshots/<day>.jsonl`, mirrored to `results/snapshots/latest.jsonl`,
 one line per cohort model, `schema_version: 1`):
 
 | field | meaning |
