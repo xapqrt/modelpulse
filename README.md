@@ -114,6 +114,18 @@ that day.
     results/scoreboard_weekly.md
 
 
+
+## Probes
+
+modelpulse/probes.py measures gateway-side model health; the daily driver (modelpulse/daily.py) runs it under its hard 60-call counter. Three probe kinds plus the driver:
+
+- census(base_url, api_key): one GET /models call. Returns {"ok": True, "models": [sorted ids]} or {"ok": False, "error": ...} - the day census.
+- availability_probe(base_url, api_key, model): one tiny chat call per model (max_tokens 10, shared availability prompt). The result carries ok, status, latency_s, and the usage fields cost and billing_source: the $0-provenance pair every recorded call keeps.
+- survival_probe(base_url, api_key, model): rate-limit survival as a burst of SURVIVAL_BURST tiny back-to-back calls. The FIRST 429 ends the burst, that IS the measurement. Returns burst size, per-call rows (i, ok, status, latency_s), finished count, http_429 count, and survived_all = finished == burst.
+- run_probe_set(base_url, api_key, models): census + availability + survival for every model in the cohort, appending one census row and one probe row per model to results/probes/YYYY-MM-DD.jsonl (UTC day). Returns {"day", "path", "summary": {"census_models", "probed", "up", "survived_all"}}.
+
+Rows carry {"survival": {"skipped": True}} when the availability call failed, so the burst never ran; the daily snapshot consumes the same rows. Offline tests cover headers, 429 early-stop, and the all-survive logic; tests make zero API calls.
+
 ## Status
 - battery v1 (6 deterministic tasks: exact-match + unit-test graders, no LLM judge), runner, daily cohort loop, scorer, offline tests.
 - Phase 1 in: availability + rate-limit probe, daily operational loop, snapshot schema, weekly drift scoreboard. First real runs: deepseek-v4.1-flash 6/6 at cost 0 (Dec 12).
