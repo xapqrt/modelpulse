@@ -68,6 +68,39 @@ one line per cohort model, `schema_version: 1`):
 The scorer (`modelpulse/score.py`) reads `results/*.jsonl`; `build_weekly()`
 groups rows by (model, battery_version, battery_hash) and ISO week.
 
+## Probes
+
+`modelpulse/probes.py` (PROBE_VERSION 1) answers one operational question per
+model per day: is it serving, and does it survive a small burst? The probe
+budget is 2 chat calls per cohort model, plus one `GET /models` census per day.
+
+**Availability probe.** One tiny identity call ("Reply with exactly OK.",
+`max_tokens: 10`). On success it records status 200, the latency in seconds,
+the first 60 characters of the reply, and the cost fields (`cost`,
+`billing_source`) copied from the response. An HTTP error records the status
+code and the first 200 characters of the error body; anything else records the
+exception. A model that fails here is probed no further that day.
+
+**Rate-limit survival probe.** A burst of 3 (`SURVIVAL_BURST`) back-to-back
+tiny calls with no gap between them. The first 429 ends the burst - that is
+the measurement, not a failure to complete: the row records how many of the 3
+calls finished before the limit hit. Fields: `burst`, `calls` (one entry per
+call with `i`, `ok`, `status`, `latency_s`), `finished`, `http_429`,
+`survived_all` (true only when every call in the burst finished).
+
+**run_probe_set(base_url, api_key, models, session_label="modelpulse-probe",
+out_dir="results/probes")** runs the census once, then availability + survival
+for each model, and appends the day file `results/probes/YYYY-MM-DD.jsonl`:
+one `kind: census` row (the sorted list of chat model ids the gateway serves
+today) followed by one `kind: probe` row per model with its `availability` and
+`survival` results. The returned summary carries `census_models`, `probed`,
+`up`, `survived_all`.
+
+The daily loop reads these rows and folds their availability and survival
+fields into the snapshot row for each model (see Results format), so the
+scoreboard shows whether a score came from a model that was actually serving
+that day.
+
 ## Weekly scoreboard
 
  groups every scored run by (model, battery version, battery hash) and ISO week, then reports the mean and the week-over-week delta. The scoreboard example in this repo is generated from real runs, not hand-written:
