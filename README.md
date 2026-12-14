@@ -19,7 +19,7 @@ Run the daily fixed battery (6 tasks, exact-match and unit-test graders, no LLM 
     python -m modelpulse.daily                 # today, all cohort models
     python -m modelpulse.daily --smoke         # 1 model x 1 task, proves the pipeline in ~1 min
     python -m modelpulse.daily --dry-run       # prints the plan, calls nothing
-    python -m modelpulse.daily --tasks 2,4     # subset of battery task ids
+    python -m modelpulse.daily --tasks arith-17x23,code-2**10     # subset of battery task ids
 
 Daily snapshots append to results/<model>.jsonl as versioned, hash-pinned rows (battery version + task hashes recorded per row, so a silent battery edit can never masquerade as drift).
 
@@ -27,7 +27,12 @@ Roll up the week (mean battery score per model per ISO week, delta vs the prior 
 
     python -c "from modelpulse.score import write_weekly; print(write_weekly())"
     # writes results/scoreboard_weekly.md, next to the daily scoreboard
-    python modelpulse/score.py weekly          # same rollup, printed to stdout
+    python -m modelpulse.score                # daily scoreboard: latest score per model (version+hash pinned)
+    python -m modelpulse.score weekly         # same rollup, printed to stdout
+
+Offline tests (zero API calls):
+
+    python -m unittest discover tests
 
 ## Weekly scoreboard
 
@@ -39,39 +44,5 @@ Roll up the week (mean battery score per model per ISO week, delta vs the prior 
 - battery v1 (6 deterministic tasks: exact-match + unit-test graders, no LLM judge), runner, daily cohort loop, scorer, offline tests.
 - Phase 1 in: availability + rate-limit probe, daily operational loop, snapshot schema, weekly drift scoreboard. First real runs: deepseek-v4.1-flash 6/6 at cost 0 (Dec 12).
 - Planner + critic passes pending before the Phase 1 push (critic model differs from the maker per the house rule).
-
-## Quickstart
-
-Point it at any OpenAI-compatible gateway with a free tier; every run records the cost field and refuses to record anything over $0.
-
-```bash
-export MP_BASE_URL="https://your-gateway/openai/v1"
-export MP_API_KEY="..."            # a free key only
-export MP_MODEL="deepseek-v4.1-flash"
-export MP_SESSION_LABEL="modelpulse"   # optional; sent as x-opencode-session
-python3 -m modelpulse.runner            # full battery vs one model -> results/<model>.jsonl
-```
-
-Daily cohort loop (all models the gateway serves, snapshot per day):
-
-```bash
-python3 -m modelpulse.daily             # full cohort
-python3 -m modelpulse.daily --smoke     # 1 model, hard 5-call cap, validates the pipeline
-python3 -m modelpulse.daily --dry-run   # plan + zero API calls
-python3 -m modelpulse.daily --tasks arith-17x23,code-2**10 --limit-models 5
-```
-
-Scoreboards aggregate results/ into drift tables:
-
-```bash
-python3 -m modelpulse.score            # latest score per model (battery version + hash pinned)
-python3 -m modelpulse.score weekly     # ISO-week mean per model + delta vs prior week
-```
-
-`write_weekly()` also writes `results/scoreboard_weekly.md`. Every battery run carries `BATTERY_VERSION` and a content hash (`battery_hash`), so a silent edit to the battery can never be read as model drift; model keys in the scoreboard carry that `(battery vX, hash)` suffix.
-
-```bash
-python3 -m unittest discover tests      # offline: zero API calls
-```
 
 License: MIT.
