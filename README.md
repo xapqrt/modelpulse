@@ -9,6 +9,32 @@ Measures three things nobody else publishes for free tiers:
 
 Runs at $0 (free gateway quota only). Daily snapshots land in results/ as JSONL; the battery is versioned and hash-pinned so a silent edit can never be read as drift (see modelpulse/battery.py).
 
+
+## Quickstart
+
+Prereqs: Python 3.10+, an LLM gateway key in the environment (free-tier quota only; modelpulse never calls a paid endpoint). No accounts created by this repo.
+
+Run the daily fixed battery (6 tasks, exact-match and unit-test graders, no LLM judge):
+
+    python -m modelpulse.daily                 # today, all cohort models
+    python -m modelpulse.daily --smoke         # 1 model x 1 task, proves the pipeline in ~1 min
+    python -m modelpulse.daily --dry-run       # prints the plan, calls nothing
+    python -m modelpulse.daily --tasks 2,4     # subset of battery task ids
+
+Daily snapshots append to results/<model>.jsonl as versioned, hash-pinned rows (battery version + task hashes recorded per row, so a silent battery edit can never masquerade as drift).
+
+Roll up the week (mean battery score per model per ISO week, delta vs the prior week; a week without runs shows as a gap, never a zero):
+
+    python -c "from modelpulse.score import write_weekly; print(write_weekly())"
+    # writes results/scoreboard_weekly.md, next to the daily scoreboard
+    python modelpulse/score.py weekly          # same rollup, printed to stdout
+
+## Weekly scoreboard
+
+ groups every scored run by (model, battery version, battery hash) and ISO week, then reports the mean and the week-over-week delta. The scoreboard example in this repo is generated from real runs, not hand-written:
+
+    results/scoreboard_weekly.md
+
 ## Status
 - battery v1 (6 deterministic tasks: exact-match + unit-test graders, no LLM judge), runner, daily cohort loop, scorer, offline tests.
 - Phase 1 in: availability + rate-limit probe, daily operational loop, snapshot schema, weekly drift scoreboard. First real runs: deepseek-v4.1-flash 6/6 at cost 0 (Dec 12).
