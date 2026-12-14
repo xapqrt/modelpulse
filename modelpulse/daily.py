@@ -331,8 +331,10 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
               root=None):
     root = root or os.getcwd()
     os.chdir(root)
-    base_url = os.environ["MP_BASE_URL"]
-    api_key = os.environ["MP_API_KEY"]
+    base_url = os.environ.get("MP_BASE_URL")
+    api_key = os.environ.get("MP_API_KEY")
+    if not dry_run and (not base_url or not api_key):
+        raise KeyError("MP_BASE_URL and MP_API_KEY are required unless --dry-run")
     session_label = os.environ.get("MP_SESSION_LABEL", "modelpulse-daily")
     day = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     cap = SMOKE_CHAT_BUDGET if smoke else DAILY_CHAT_BUDGET

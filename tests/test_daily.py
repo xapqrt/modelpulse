@@ -157,6 +157,34 @@ def test_dry_run_zero_calls():
     assert rep["plan_only"] is True and len(calls) == 0
     assert rep["probes_calls"] == 18 and rep["battery_calls"] == 24
 
+
+
+def test_dry_run_boots_without_env():
+    tmp = tempfile.mkdtemp()
+    saved = {k: os.environ.pop(k, None) for k in ("MP_BASE_URL", "MP_API_KEY")}
+    try:
+        calls = make_chat("OK")
+        rep = run_in(tmp, date="2026-12-14", dry_run=True)
+        assert rep["plan_only"] is True and len(calls) == 0
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+def test_real_run_requires_env():
+    tmp = tempfile.mkdtemp()
+    saved = {k: os.environ.pop(k, None) for k in ("MP_BASE_URL", "MP_API_KEY")}
+    try:
+        try:
+            run_in(tmp, date="2026-12-14")
+            raise AssertionError("expected KeyError without MP_BASE_URL")
+        except KeyError as e:
+            assert "MP_BASE_URL" in str(e), str(e)
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:
