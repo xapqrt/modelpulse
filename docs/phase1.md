@@ -4,13 +4,13 @@
 Canonical: `results/snapshots/YYYY-MM-DD.jsonl`, one row per model per day.
 
 ```json
-{"schema_version":1,"snapshot_date":"YYYY-MM-DD","model_id":"...","model_name":"...","family":"...","cohort":true,"cohort_streak_days":3,"free_seen":true,"availability":{"attempted":true,"ok":true,"http_status":200,"latency_ms":123,"checked_at":"ISO8601"},"survival":{"attempted":true,"burst_n":3,"ok":3,"rate_limited":false,"first_429_index":null,"checked_at":"ISO8601"},"battery":{"run":true,"task_set":"v1","tasks_total":6,"tasks_passed":6,"score":1.0,"per_task":{"h1":true},"started_at":"ISO8601","finished_at":"ISO8601"},"cost_usd":0.0,"billing_source":"openrouter_free","drift":{"prev_date":"YYYY-MM-DD","prev_score":0.8333,"delta":0.1667,"regression":false},"errors":[],"written_at":"ISO8601"}
+{"schema_version":1,"snapshot_date":"YYYY-MM-DD","model_id":"...","model_name":"...","family":"...","cohort":true,"cohort_streak_days":3,"free_seen":true,"availability":{"attempted":true,"ok":true,"http_status":200,"latency_ms":123,"checked_at":"ISO8601"},"survival":{"attempted":true,"burst_n":3,"ok":3,"rate_limited":false,"first_429_index":null,"checked_at":"ISO8601"},"battery":{"run":true,"task_set":"v1","tasks_total":6,"tasks_passed":6,"score":1.0,"aborted":null,"per_task":{"h1":true},"started_at":"ISO8601","finished_at":"ISO8601"},"cost_usd":0.0,"billing_source":"openrouter_free","drift":{"prev_date":"YYYY-MM-DD","prev_score":0.8333,"delta":0.1667,"regression":false},"errors":[],"written_at":"ISO8601"}
 ```
 
-Not-run fields use `run:false` + null scores. Layout: `results/census/YYYY-MM-DD.json`, `results/cohort/state.json`, `results/probes/YYYY-MM-DD.jsonl`, `results/battery/YYYY-MM-DD.jsonl`, `results/snapshots/YYYY-MM-DD.jsonl` (+ `latest.jsonl`).
+Not-run fields use `run:false` + null scores. `battery.aborted` is set (`rate_limited` or `budget`) when a battery stops early; drift and the 7-day baseline skip partial rows. `billing_source` carries what the calls actually reported (`openrouter_free` | `none` | `unprobed`), and the day aborts on a non-free billing source even at cost 0. Layout: `results/census/YYYY-MM-DD.json`, `results/cohort/state.json`, `results/probes/YYYY-MM-DD.jsonl`, `results/battery/YYYY-MM-DD.jsonl`, `results/snapshots/YYYY-MM-DD.jsonl` (+ `latest.jsonl`).
 
 ## 2. Daily operational loop
-Driver: `modelpulse/daily.py`; hard ChatCallCounter; no retries/fallbacks; abort if any `cost_usd != 0`.
+Driver: `modelpulse/daily.py`; hard ChatCallCounter; no retries/fallbacks; abort if any `cost_usd != 0` or non-free `billing_source`.
 
 1. Census: 1 GET /models, 0 chat -> `results/census/YYYY-MM-DD.json`.
 2. Cohort update: 0 calls. Seed `results/cohort/state.json` from the v1 9 models with streak=3; increment on `free_seen`, reset on miss; eligible = streak>=3; cohort = eligible ∩ top-9 decision rank; evict after 3 consecutive misses.
