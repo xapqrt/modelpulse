@@ -61,7 +61,7 @@ one line per cohort model, `schema_version: 1`):
 | survival | burst probe: burst_n, ok, rate_limited (http 429), checked_at |
 | battery | run, task_set (v1), tasks_total, tasks_passed, score, started/finished_at |
 | cost_usd | enforced 0.0; validate_smoke refuses anything else |
-| billing_source | openrouter_free or unprobed |
+| billing_source | openrouter_free (battery ran), none (battery ran, every call errored), or unprobed (no battery) |
 | drift | prev_date, prev_score, delta vs the prior scored day, regression flag |
 | errors, written_at | per-model errors from the loop, write timestamp |
 
@@ -85,7 +85,7 @@ modelpulse/probes.py measures gateway-side model health; the daily driver (model
 
 Budget: 2 chat calls per cohort model per day (probe version PROBE_VERSION 1); run_probe_set(base_url, api_key, models, session_label="modelpulse-probe", out_dir="results/probes") sets the x-opencode-session header and the output dir.
 
-Rows carry {"survival": {"skipped": True}} when the availability call failed, so the burst never ran; the daily snapshot consumes the same rows. Offline tests cover headers, 429 early-stop, and the all-survive logic; tests make zero API calls.
+Rows carry {"survival": {"skipped": True}} when the availability call failed, so the burst never ran; the daily snapshot consumes the same rows. Offline tests cover headers, 429 early-stop, and the all-survive logic; tests make zero API calls. Battery rows carry aborted (rate_limited or budget) when a run stopped early; the snapshot battery block carries it, and drift and the 7-day baseline ignore partial rows so a mid-battery 429 cannot read as a regression. The billing guard aborts the day when a successful call reports a non-free billing source.
 
 ## Weekly scoreboard
 

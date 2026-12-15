@@ -185,6 +185,41 @@ def test_real_run_requires_env():
             if v is not None:
                 os.environ[k] = v
 
+
+def test_aborted_battery_excluded_from_drift_and_baseline():
+    """A battery stopped early (429/budget) is not a score measurement: drift
+    skips it and the 7-day baseline falls back to the last complete run."""
+    tmp = tempfile.mkdtemp()
+    snap = os.path.join(tmp, "results", "snapshots")
+    os.makedirs(snap)
+    base = {"schema_version": 1, "snapshot_date": "2026-12-13", "model_id": "m1",
+            "battery": {"run": True, "tasks_total": 6, "tasks_passed": 6, "score": 1.0}}
+    open(os.path.join(snap, "2026-12-13.jsonl"), "w").write(json.dumps(base) + "\n")
+    aborted = {"schema_version": 1, "snapshot_date": "2026-12-14", "model_id": "m1",
+               "battery": {"run": True, "tasks_total": 2, "tasks_passed": 0,
+                           "score": 0.0, "aborted": "rate_limited"}}
+    open(os.path.join(snap, "2026-12-14.jsonl"), "w").write(json.dumps(aborted) + "\n")
+    pday, p = D.prev_score(snap, "2026-12-15", "m1")
+    assert pday == "2026-12-13" and p == 1.0, (pday, p)
+    st = {}
+    out = D.step_drift(st, snap, "2026-12-15",
+                       [{"model": "m1", "score": 0.0, "aborted": "rate_limited"}],
+                       os.path.join(tmp, "data"))
+    assert "m1" not in out, out
+    assert "decline_day" not in st.get("m1", {}), st
+
+def test_billing_guard_rejects_nonfree_source():
+    """Header contract: abort the day when a successful call reports a
+    non-free billing source, even at cost 0."""
+    tmp = tempfile.mkdtemp(); reset_env(tmp)
+    os.makedirs(os.path.join(tmp, "data"))
+    make_chat("OK", billing="go")
+    try:
+        run_in(tmp, date="2026-12-14")
+        assert False, "non-free billing source not caught"
+    except D.CostLeak:
+        pass
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     for fn in fns:

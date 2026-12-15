@@ -86,6 +86,12 @@ def chat_counted(base_url, api_key, model, prompt, session_label, counter,
     billing = usage.get("billing_source", "unknown")
     if isinstance(cost, (int, float)) and cost != 0:
         raise CostLeak("nonzero cost %r from %s" % (cost, model))
+    if not d.get("choices"):
+        # 200 with an error body (e.g. rate-limit JSON): failed call, not a wrong answer
+        return {"ok": False, "status": 200, "error": "no choices in response body",
+                "cost": 0.0, "billing_source": "none", "latency_ms": 0, "started_at": t0.isoformat()}
+    if billing != "openrouter_free":
+        raise CostLeak("non-free billing source %r from %s" % (billing, model))
     text = (d.get("choices") or [{}])[0].get("message", {}).get("content", "") or ""
     try:
         lat = int((datetime.now(timezone.utc) - t0).total_seconds() * 1000)
@@ -194,9 +200,12 @@ def step_battery(base_url, api_key, session_label, models, task_ids, counter,
             if aborted == "rate_limited":
                 break
         passed = sum(1 for e in per if e.get("ok"))
+        srcs = sorted({e["billing_source"] for e in per
+                       if "error" not in e and e.get("billing_source")})
         rows.append({"model": m, "tasks": per, "n": len(per), "passed": passed,
                      "score": round(passed / len(per), 4) if per else None,
                      "aborted": aborted, "cost": sum(e["cost"] for e in per),
+                     "billing_source": srcs[0] if srcs else "none",
                      "battery_version": bat.BATTERY_VERSION, "battery_hash": bat.battery_hash(),
                      "started_at": _now(), "finished_at": _now()})
     with open(os.path.join(out_dir, day + ".jsonl"), "a") as f:
@@ -221,7 +230,8 @@ def prev_score(snap_dir, day, model, window_days=7):
                 r = json.loads(line)
             except ValueError:
                 continue
-            if r.get("model_id") == model and r.get("battery", {}).get("run"):
+            if (r.get("model_id") == model and r.get("battery", {}).get("run")
+                    and not r.get("battery", {}).get("aborted")):
                 return pd, r["battery"].get("score")
     return None, None
 
@@ -244,8 +254,8 @@ def step_drift(state, snap_dir, day, rows, data_dir):
     for row in rows:
         m = row["model"]
         s = row["score"]
-        if s is None:
-            continue
+        if s is None or row.get("aborted"):
+            continue  # partial run (429/budget) is not a score measurement
         pday, p = prev_score(snap_dir, day, m)
         delta = None if p is None else round(s - p, 4)
         decline = False
@@ -301,11 +311,12 @@ def write_snapshot(snap_dir, day, cohort, probe_rows, battery_rows, drift, error
                 "tasks_total": b["n"] if b else 0,
                 "tasks_passed": b["passed"] if b else 0,
                 "score": b["score"] if b else None,
+                "aborted": b.get("aborted") if b else None,
                 "started_at": b["started_at"] if b else None,
                 "finished_at": b["finished_at"] if b else None,
             },
             "cost_usd": (b["cost"] if b else 0.0),
-            "billing_source": "openrouter_free" if b else "unprobed",
+            "billing_source": (b.get("billing_source") if b else "unprobed"),
             "drift": {"prev_date": drift.get(m, {}).get("prev_date"),
                       "prev_score": drift.get(m, {}).get("prev_score"),
                       "delta": drift.get(m, {}).get("delta"),
@@ -377,6 +388,8 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
         counter.charge(1)
         if av.get("cost", 0) not in (0, None):
             raise CostLeak("availability probe nonzero cost %s" % m)
+        if av.get("ok") and av.get("billing_source") not in (None, "openrouter_free"):
+            raise CostLeak("availability probe non-free billing source %s" % m)
         sv = pr.survival_probe(base_url, api_key, m, session_label) if av["ok"] else {"skipped": True}
         if not sv.get("skipped"):
             counter.charge(len(sv.get("calls", [])))
