@@ -364,7 +364,7 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
                   and state["models"].get(m, {}).get("streak", 0) >= 3][:9]
         picks = pick_battery_models(cohort, os.path.join(root, "results", "snapshots"))
         report.update({"plan_only": True, "cohort": cohort, "battery_models": picks,
-                       "chat_budget": cap, "probes_calls": 2 * len(cohort),
+                       "chat_budget": cap, "probes_calls": 4 * len(cohort),  # worst case: 1 availability + 3 survival burst per model
                        "battery_calls": 6 * len(picks)})
         return report
 

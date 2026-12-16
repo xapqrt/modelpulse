@@ -1,6 +1,6 @@
 """Availability + rate-limit probes for modelpulse.
 
-Two cheap probes per model per day (probe budget: 2 calls per cohort model):
+Two probe kinds per model per day (call budget per cohort model: 1 availability call + up to 3 survival burst calls, 4 worst case):
   1. availability probe: one tiny identity call ("Reply with exactly OK.")
      -> status ok|error, latency, the response body shape
   2. survival probe: a burst of 3 back-to-back tiny calls with no gap
