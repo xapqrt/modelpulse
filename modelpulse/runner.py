@@ -45,6 +45,7 @@ def run(model: str, tasks=None) -> dict:
     selected = [BY_ID[i] for i in ids] if ids else TASKS
 
     results, cost = [], 0.0
+    cost_seen, billing = False, set()
     for task in selected:
         last_err = None
         for attempt in (1, 2):
@@ -53,8 +54,13 @@ def run(model: str, tasks=None) -> dict:
                 text = r["choices"][0]["message"]["content"] or ""
                 usage = r.get("usage") or {}
                 c = usage.get("cost")
+                if not isinstance(c, (int, float)):
+                    c = usage.get("total_cost")  # alternate key some gateways return
                 if isinstance(c, (int, float)):
                     cost += c
+                    cost_seen = True
+                if usage.get("billing_source"):
+                    billing.add(str(usage["billing_source"]))
                 results.append({"id": task["id"], "ok": check(task, text), "expected": task["expected"],
                                 "got": text[:200]})
                 last_err = None
@@ -75,7 +81,8 @@ def run(model: str, tasks=None) -> dict:
         "n": len(results),
         "passed": ok,
         "score": round(ok / len(results), 4) if results else 0.0,
-        "cost": cost,
+        "cost": cost if cost_seen else None,  # None = gateway sent no cost field: unknown, never a silent 0
+        "billing_source": sorted(billing) or ["unknown"],
         "battery_version": BATTERY_VERSION,
         "battery_hash": battery_hash(),
     }
