@@ -4,7 +4,7 @@ One pass per day: census -> cohort update -> probes -> battery (4 models
 least-recently run) -> scoring -> snapshot write. Hard ChatCallCounter, no
 retries, abort if any call reports nonzero cost or a non-free billing source.
 
-Smoke: python -m modelpulse.daily --smoke   (1 model, task h1, cap 5 calls,
+Smoke: python -m modelpulse.daily --smoke   (1 model, first battery task, cap 5 calls,
 results under results/smoke/, asserts its own invariants)
 Dry run: python -m modelpulse.daily --dry-run   (plan only, 0 API calls)
 """
@@ -348,6 +348,8 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
         raise KeyError("MP_BASE_URL and MP_API_KEY are required unless --dry-run")
     session_label = os.environ.get("MP_SESSION_LABEL", "modelpulse-daily")
     day = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if smoke and not task_ids:
+        task_ids = [bat.TASKS[0]["id"]]  # smoke = 1 model x 1 task (README promise); the stale docstring said h1, which no longer exists
     cap = SMOKE_CHAT_BUDGET if smoke else DAILY_CHAT_BUDGET
     counter = Counter(cap)
     report = {"day": day, "smoke": smoke, "chat_calls": 0, "aborted": None}
@@ -437,7 +439,7 @@ def validate_smoke(report, path, cohort):
     for r in rows:
         assert r["schema_version"] == 1 and r["cost_usd"] == 0.0
         if r["battery"]["run"]:
-            assert r["battery"]["score"] in (0.0, 1.0), "h1-only score must be 0 or 1"
+            assert r["battery"]["score"] in (0.0, 1.0), "single-task smoke score must be 0 or 1"
             assert r["billing_source"] == "openrouter_free"
     report["smoke_valid"] = True
 
