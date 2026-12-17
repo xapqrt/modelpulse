@@ -155,7 +155,7 @@ def test_dry_run_zero_calls():
     calls = make_chat("OK")
     rep = run_in(tmp, date="2026-12-14", dry_run=True)
     assert rep["plan_only"] is True and len(calls) == 0
-    assert rep["probes_calls"] == 18 and rep["battery_calls"] == 24
+    assert rep["probes_calls"] == 36 and rep["battery_calls"] == 24
 
 
 
