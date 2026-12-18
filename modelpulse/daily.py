@@ -4,6 +4,12 @@ One pass per day: census -> cohort update -> probes -> battery (4 models
 least-recently run) -> scoring -> snapshot write. Hard ChatCallCounter, no
 retries, abort if any call reports nonzero cost or a non-free billing source.
 
+Probe budget (critic fix, Dec 18): 1 availability call per cohort model; the
+3-call survival burst runs only on the day's battery picks. Worst case
+9 + 4*3 + 4*6 = 45 of the 60-call hard counter, 15 calls of headroom for the
+shared gateway window; the earlier full-cohort burst design (36 + 24) sat at
+the exact cap with zero slack.
+
 Smoke: python -m modelpulse.daily --smoke   (1 model, first battery task, cap 5 calls,
 results under results/smoke/, asserts its own invariants)
 Dry run: python -m modelpulse.daily --dry-run   (plan only, 0 API calls)
@@ -364,7 +370,8 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
                   and state["models"].get(m, {}).get("streak", 0) >= 3][:9]
         picks = pick_battery_models(cohort, os.path.join(root, "results", "snapshots"))
         report.update({"plan_only": True, "cohort": cohort, "battery_models": picks,
-                       "chat_budget": cap, "probes_calls": 4 * len(cohort),  # worst case: 1 availability + 3 survival burst per model
+                       "chat_budget": cap,
+                       "probes_calls": len(cohort) + 3 * len(picks),  # 1 availability per cohort model + 3-burst per battery pick
                        "battery_calls": 6 * len(picks)})
         return report
 
@@ -383,7 +390,11 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
         cohort = cohort[:limit_models or 1]
     report["cohort"] = cohort
 
-    # probes: availability 1 call + survival up to 3 per model, counted honestly
+    # probes: availability 1 call per cohort model (the daily up/down signal for
+    # the whole cohort); the 3-call survival burst only on the day's battery picks,
+    # where the score and the burst land on the same models. Counted honestly.
+    snap_dir = os.path.join(root, "results", "snapshots")
+    picks = pick_battery_models(cohort, snap_dir)
     probe_rows, errors = [], {}
     for m in cohort:
         av = pr.availability_probe(base_url, api_key, m, session_label)
@@ -392,7 +403,9 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
             raise CostLeak("availability probe nonzero cost %s" % m)
         if av.get("ok") and av.get("billing_source") not in (None, "openrouter_free"):
             raise CostLeak("availability probe non-free billing source %s" % m)
-        sv = pr.survival_probe(base_url, api_key, m, session_label) if av["ok"] else {"skipped": True}
+        sv = (pr.survival_probe(base_url, api_key, m, session_label)
+              if (av["ok"] and m in picks) else
+              {"skipped": True, "reason": "not a battery pick today" if av["ok"] else "availability failed"})
         if not sv.get("skipped"):
             counter.charge(len(sv.get("calls", [])))
             for c in sv.get("calls", []):
@@ -406,8 +419,6 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
                         for r in probe_rows}
 
     # battery: the 4 cohort models least-recently run; skip if budget is short
-    snap_dir = os.path.join(root, "results", "snapshots")
-    picks = pick_battery_models(cohort, snap_dir)
     needed = len(picks) * len(task_ids or bat.TASKS)
     if counter.left < needed:
         report["battery_skipped"] = "budget: %d left < %d needed" % (counter.left, needed)

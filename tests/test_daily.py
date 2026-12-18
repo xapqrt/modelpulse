@@ -72,8 +72,9 @@ def test_full_day_happy_path():
     make_chat("OK")
     rep = run_in(tmp, date="2026-12-14")
     assert rep["aborted"] is None and not rep.get("battery_skipped")
-    # 9 availability + 9x3 survival + 4x6 battery = 60 = exact cap
-    assert rep["chat_calls"] == 60, rep["chat_calls"]
+    # 9 availability + 4x3 survival (battery picks only) + 4x6 battery = 45,
+    # 15 calls of headroom under the 60-call hard counter
+    assert rep["chat_calls"] == 45, rep["chat_calls"]
     snap = os.path.join(tmp, "results", "snapshots", "2026-12-14.jsonl")
     rows = [json.loads(l) for l in open(snap)]
     assert len(rows) == 9
@@ -155,7 +156,7 @@ def test_dry_run_zero_calls():
     calls = make_chat("OK")
     rep = run_in(tmp, date="2026-12-14", dry_run=True)
     assert rep["plan_only"] is True and len(calls) == 0
-    assert rep["probes_calls"] == 36 and rep["battery_calls"] == 24
+    assert rep["probes_calls"] == 21 and rep["battery_calls"] == 24
 
 
 

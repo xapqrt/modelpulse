@@ -14,8 +14,8 @@ Driver: `modelpulse/daily.py`; hard ChatCallCounter; no retries/fallbacks; abort
 
 1. Census: 1 GET /models, 0 chat -> `results/census/YYYY-MM-DD.json`.
 2. Cohort update: 0 calls. Seed `results/cohort/state.json` from the v1 9 models with streak=3; increment on `free_seen`, reset on miss; eligible = streak>=3; cohort = eligible ∩ top-9 decision rank; evict after 3 consecutive misses.
-3. Probes: availability on all cohort models (<=9 chat), survival burst 3 with 429 early-stop (<=27 chat). Subtotal <=36.
-4. Battery: the 4 cohort models least-recently run, full v1 6-task set each = 24 chat. Subtotal <=60.
+3. Probes: availability on all cohort models (<=9 chat); survival burst 3 with 429 early-stop ONLY on the 4 battery picks (<=12 chat). Subtotal <=21. (Critic fix Dec 18: the full-cohort burst spent <=36 and put the day at the exact 60-call cap with zero slack; the burst stays where the score lands, and pick rotation still gives every model survival coverage on its battery days. Non-pick models record survival attempted:false.)
+4. Battery: the 4 cohort models least-recently run, full v1 6-task set each = 24 chat. Subtotal <=45 (15 calls of headroom under the 60-call hard counter).
 5. Scoring: score = tasks_passed/6; join probe+battery; verify cost_usd=0 and billing_source=openrouter_free.
 6. Snapshot write: 9 rows + `latest.jsonl`.
 
@@ -25,9 +25,9 @@ Driver: `modelpulse/daily.py`; hard ChatCallCounter; no retries/fallbacks; abort
 
 ## 4. Validation plan
 Smoke before the first full loop: `--smoke --limit-models=1 --tasks=h1 --date=smoke` -> assert 1 census GET, <=5 chat calls, one valid schema row, cost 0, battery score in {0,1}, 429 early-stop path exercised, snapshot written under `results/smoke/`.
-First full run: 1 GET + <=60 chat, expect 9 snapshot rows, 9 availability, <=9 survival, 4 models x 6 battery tasks, all cost 0, drift null on day one.
+First full run: 1 GET + <=45 chat, expect 9 snapshot rows, 9 availability, <=4 survival (battery picks), 4 models x 6 battery tasks, all cost 0, drift null on day one.
 
 ## 5. Risks
 1. Paid fallback / billing leak: abort on nonzero cost or non-free billing; no retries or fallbacks; preflight policy check.
-2. 429 overrun / partial survival: sequential calls, early-stop on first 429, hard counter; skip battery if counter >36.
+2. 429 overrun / partial survival: sequential calls, early-stop on first 429, hard counter; skip battery if counter.left < 24.
 3. Cohort churn / sparse battery drift: cap 9 by decision rank, seed streak=3, 7-day last-score drift window; alert if cohort <5 or a model misses battery >7 days.
