@@ -24,7 +24,7 @@ Driver: `modelpulse/daily.py`; hard ChatCallCounter; no retries/fallbacks; abort
 `regression = true` iff (`delta <= -1/6` OR (`S_D < 0.5` and `P_D >= 0.5`)) on TWO consecutive run days for the same model; a single-day decline is recorded as delta but never flagged. No prior score -> regression false. (Critic fix, gpt-6-luna 2026-12-14: scores are quantized in 1/6 steps, so any single-day decline can be one-task noise; require the decline to repeat before labeling.)
 
 ## 4. Validation plan
-Smoke before the first full loop: `--smoke --limit-models=1 --tasks=h1 --date=smoke` -> assert 1 census GET, <=5 chat calls, one valid schema row, cost 0, battery score in {0,1}, 429 early-stop path exercised, snapshot written under `results/smoke/`.
+Smoke before the first full loop: `--smoke --date=smoke` -> assert 1 census GET, <=5 chat calls, one valid schema row, cost 0, billing openrouter_free, battery score in {0,1}, 429 early-stop path exercised, snapshot written under `results/smoke/`. Smoke model = first free-pool id (big-pickle, mimo-v2.6-flash-free, subq-savant-1.4-free) present in the live census, else the cohort head; cohort[0] is a Go id that 402s (balance-billed) on the regular endpoint, as the Dec 16 smoke proved.
 First full run: 1 GET + <=45 chat, expect 9 snapshot rows, 9 availability, <=4 survival (battery picks), 4 models x 6 battery tasks, all cost 0, drift null on day one.
 
 ## 5. Risks

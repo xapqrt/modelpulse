@@ -227,3 +227,15 @@ if __name__ == "__main__":
         fn()
         print("PASS", fn.__name__)
     print("ALL %d TESTS PASS (0 API calls)" % len(fns))
+
+
+def test_smoke_prefers_free_pool_id():
+    # census lists a free-pool id -> the smoke must land on it, not the Go cohort head
+    assert D.pick_smoke_model(["a", "big-pickle", "b"], COHORT_IDS) == ["big-pickle"]
+    assert D.pick_smoke_model(["mimo-v2.6-flash-free"], COHORT_IDS) == ["mimo-v2.6-flash-free"]
+
+
+def test_smoke_falls_back_to_cohort_head():
+    # no free-pool id in the census -> old behavior, cohort head
+    assert D.pick_smoke_model(COHORT_IDS, COHORT_IDS) == ["deepseek-v4.1-flash"]
+    assert D.pick_smoke_model([], COHORT_IDS) == ["deepseek-v4.1-flash"]

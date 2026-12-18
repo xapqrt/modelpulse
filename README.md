@@ -17,7 +17,7 @@ Prereqs: Python 3.10+, an LLM gateway key in the environment (free-tier quota on
 Run the daily fixed battery (6 tasks, exact-match and unit-test graders, no LLM judge):
 
     python -m modelpulse.daily                 # today, all cohort models
-    python -m modelpulse.daily --smoke         # 1 model x 1 task, proves the pipeline in ~1 min
+    python -m modelpulse.daily --smoke         # 1 model x 1 task (first free-pool id in the census, else cohort head), proves the pipeline in ~1 min
     python -m modelpulse.daily --dry-run       # prints the plan, calls nothing
     python -m modelpulse.daily --tasks arith-17x23,code-2**10     # subset of battery task ids
 

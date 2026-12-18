@@ -31,6 +31,10 @@ COHORT_V1 = ["deepseek-v4.1-flash", "glm-5.4", "qwen3.8-max", "gpt-6-luna",
 DAILY_CHAT_BUDGET = 60
 SMOKE_CHAT_BUDGET = 5
 BATTERY_MODELS = 4
+# Free-pool ids (billing openrouter_free on the regular endpoint). The smoke
+# prefers one from the live census so a PASS never depends on a paid id: the
+# Dec 16 smoke 402'd on cohort[0] (a Go id) on the regular endpoint.
+SMOKE_FREE_IDS = ["big-pickle", "mimo-v2.6-flash-free", "subq-savant-1.4-free"]
 
 
 class BudgetExceeded(Exception):
@@ -344,6 +348,13 @@ def write_snapshot(snap_dir, day, cohort, probe_rows, battery_rows, drift, error
     return path
 
 
+def pick_smoke_model(census_ids, cohort):
+    """Smoke = 1 model x 1 task. Prefer a free-pool id the live census serves;
+    fall back to the cohort head when none is listed."""
+    free = next((m for m in SMOKE_FREE_IDS if m in census_ids), None)
+    return [free] if free else cohort[:1]
+
+
 def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=False,
               root=None):
     root = root or os.getcwd()
@@ -386,8 +397,10 @@ def run_daily(date=None, smoke=False, limit_models=None, task_ids=None, dry_run=
                             {"models": {m: {"streak": 3, "misses": 0} for m in COHORT_V1},
                              "versions": []})
     cohort, state = step_cohort(state, cen.get("models", []), data_dir, day)
-    if smoke or limit_models:
-        cohort = cohort[:limit_models or 1]
+    if smoke:
+        cohort = pick_smoke_model(cen.get("models", []), cohort)
+    elif limit_models:
+        cohort = cohort[:limit_models]
     report["cohort"] = cohort
 
     # probes: availability 1 call per cohort model (the daily up/down signal for
